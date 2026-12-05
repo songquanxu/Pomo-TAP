@@ -12,7 +12,7 @@
   "products" : [
     {
       "displayPrice" : "6.0",
-      "familyShareable" : true,
+      "familyShareable" : false,
       "internalID" : "6740000001",
       "localizations" : [
         {
