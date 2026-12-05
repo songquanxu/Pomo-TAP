@@ -8,6 +8,16 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     // MARK: - Private Properties
     private let logger = Logger(subsystem: "com.songquan.pomoTAP", category: "NotificationManager")
     weak var timerModel: TimerModel?
+
+    // MARK: - Notification Identifiers
+    /// 通用阶段完成 category：仅 “立即开始”
+    nonisolated static let phaseCompletedCategory = "PHASE_COMPLETED"
+    /// 下一阶段为长休息时的 category：“立即开始” + “改为休息5分钟”
+    nonisolated static let longBreakNextCategory = "PHASE_COMPLETED_LONG_BREAK"
+    nonisolated static let startNextPhaseAction = "START_NEXT_PHASE"
+    nonisolated static let shortenLongBreakAction = "SHORTEN_LONG_BREAK"
+    /// “改为休息5分钟” 对应的休息时长（秒）
+    nonisolated static let shortenedLongBreakDuration = 5 * 60
     private let repeatManager = NotificationRepeatManager()  // 重复通知管理器
 
     // MARK: - Initialization
@@ -65,7 +75,6 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
                 content.interruptionLevel = .timeSensitive
                 content.relevanceScore = 0.8  // 高相关性评分，提升 Smart Stack 和通知优先级
                 content.threadIdentifier = "PomoTAP_Notifications"
-                content.categoryIdentifier = "PHASE_COMPLETED"
 
                 // 标记此通知对应的“正在倒计时的阶段”索引：响应时据此精确判断是否需要推进，
                 // 消除 “remainingTime == totalTime” 启发式在 reset/skip/快捷启动后的阶段误判。
@@ -80,6 +89,11 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
                     let nextPhaseIndex = ((timerModel?.currentPhaseIndex ?? 0) + 1) % (timerModel?.phases.count ?? 4)
                     let nextPhaseName = timerModel?.phases[nextPhaseIndex].name ?? "Work"
                     let nextPhaseType = localizedPhaseDisplayName(for: nextPhaseName)
+
+                    // 下一阶段是长休息时，额外提供 “改为休息5分钟” 按钮
+                    content.categoryIdentifier = nextPhaseName == "Long Break"
+                        ? Self.longBreakNextCategory
+                        : Self.phaseCompletedCategory
 
                     content.body = String(
                         format: NSLocalizedString("Notification_Body", comment: "通知内容：%d = 持续时间（分钟），%@ = 阶段类型"),
@@ -116,7 +130,8 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
                         initialDelay: TimeInterval(currentPhaseDurationSeconds),
                         title: content.title,
                         body: content.body,
-                        scheduledPhaseIndex: scheduledPhaseIndex
+                        scheduledPhaseIndex: scheduledPhaseIndex,
+                        categoryIdentifier: content.categoryIdentifier
                     )
                     logger.info("已启用重复提醒功能")
                 }
@@ -138,13 +153,22 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if response.actionIdentifier == "START_NEXT_PHASE" {
-            // 在 nonisolated 上下文同步取出 Sendable 的 Int，避免把非 Sendable 的 userInfo 字典捕获进 @MainActor Task
-            let scheduledPhaseIndex = response.notification.request.content.userInfo["scheduledPhaseIndex"] as? Int
-            Task(priority: .userInitiated) { [weak self] in
-                guard let self = self else { return }
-                await self.timerModel?.handleNotificationResponse(scheduledPhaseIndex: scheduledPhaseIndex)
-            }
+        let actionIdentifier = response.actionIdentifier
+        guard actionIdentifier == Self.startNextPhaseAction || actionIdentifier == Self.shortenLongBreakAction else {
+            completionHandler()
+            return
+        }
+        // 在 nonisolated 上下文同步取出 Sendable 的值，避免把非 Sendable 的 userInfo 字典捕获进 @MainActor Task
+        let scheduledPhaseIndex = response.notification.request.content.userInfo["scheduledPhaseIndex"] as? Int
+        let longBreakOverride = actionIdentifier == Self.shortenLongBreakAction
+            ? Self.shortenedLongBreakDuration
+            : nil
+        Task(priority: .userInitiated) { [weak self] in
+            guard let self = self else { return }
+            await self.timerModel?.handleNotificationResponse(
+                scheduledPhaseIndex: scheduledPhaseIndex,
+                longBreakDurationOverride: longBreakOverride
+            )
         }
         completionHandler()
     }
@@ -172,23 +196,36 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
         }
     }
 
-    /// 注册通知 category（含 “立即开始下一阶段” 动作）。
+    /// 注册通知 category（“立即开始下一阶段”，以及长休息前的 “改为休息5分钟”）。
     /// 必须在每次启动时调用——category 不会被系统跨进程/跨启动持久化。
     private func registerNotificationCategories() {
         let nextPhaseAction = UNNotificationAction(
-            identifier: "START_NEXT_PHASE",
+            identifier: Self.startNextPhaseAction,
             title: NSLocalizedString("Start_Immediately", comment: "通知动作：立即开始下一阶段"),
             options: [.foreground, .authenticationRequired]
         )
 
+        let shortenLongBreakAction = UNNotificationAction(
+            identifier: Self.shortenLongBreakAction,
+            title: NSLocalizedString("Shorten_Long_Break_5_Min", comment: "通知动作：把即将开始的长休息改为 5 分钟并开始"),
+            options: [.foreground, .authenticationRequired]
+        )
+
         let category = UNNotificationCategory(
-            identifier: "PHASE_COMPLETED",
+            identifier: Self.phaseCompletedCategory,
             actions: [nextPhaseAction],
             intentIdentifiers: [],
             options: [.customDismissAction]
         )
 
-        UNUserNotificationCenter.current().setNotificationCategories([category])
-        logger.info("通知 category 已注册（PHASE_COMPLETED）")
+        let longBreakCategory = UNNotificationCategory(
+            identifier: Self.longBreakNextCategory,
+            actions: [nextPhaseAction, shortenLongBreakAction],
+            intentIdentifiers: [],
+            options: [.customDismissAction]
+        )
+
+        UNUserNotificationCenter.current().setNotificationCategories([category, longBreakCategory])
+        logger.info("通知 category 已注册（PHASE_COMPLETED / PHASE_COMPLETED_LONG_BREAK）")
     }
 }

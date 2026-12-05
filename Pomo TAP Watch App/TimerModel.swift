@@ -175,7 +175,9 @@ class TimerModel: NSObject, ObservableObject {
         // 清除暂停状态，避免下次启动时使用旧的剩余时间
         timerCore.clearPausedState()
 
-        // 重置当前阶段的时间，但保持阶段索引和完成状态
+        // 重置当前阶段的时间，但保持阶段索引和完成状态；
+        // 同时清除本阶段的调整时长（如 “改为休息5分钟”），恢复默认时长
+        stateManager.phases[currentPhaseIndex].adjustedDuration = nil
         let duration = phases[currentPhaseIndex].duration
         remainingTime = duration
         totalTime = duration
@@ -202,7 +204,9 @@ class TimerModel: NSObject, ObservableObject {
     /// - Parameter scheduledPhaseIndex: 通知 `userInfo` 中携带的“倒计时阶段印章”——即调度该通知时正在倒计时的阶段索引。
     ///   据此精确判断是否需要推进阶段，从根本上消除旧的 `remainingTime == totalTime` 启发式在
     ///   reset / skip / 快捷启动后的误判（陈旧通知不会再错误地跳过一个阶段）。
-    func handleNotificationResponse(scheduledPhaseIndex: Int? = nil) async {
+    /// - Parameter longBreakDurationOverride: 用户点击 “改为休息5分钟” 时传入的休息时长（秒）。
+    ///   仅当确定要启动的阶段是长休息时生效，把本次长休息缩短为该时长；其余阶段忽略。
+    func handleNotificationResponse(scheduledPhaseIndex: Int? = nil, longBreakDurationOverride: Int? = nil) async {
         // 取消所有待发送的重复通知（用户已响应）
         await notificationManager.cancelRepeatNotifications()
         logger.info("用户响应通知，已取消重复提醒")
@@ -218,10 +222,12 @@ class TimerModel: NSObject, ObservableObject {
             if remainingTime == totalTime && remainingTime > 0 {
                 logger.info("处理通知响应（无印章回退）：阶段疑似已切换，仅启动计时器")
                 playSound(.start)
+                applyLongBreakOverride(longBreakDurationOverride)
                 await startTimer()
             } else {
                 logger.info("处理通知响应（无印章回退）：进入下一阶段并启动计时器")
                 await prepareNextPhase(source: .notificationResponse, shouldSkip: false)
+                applyLongBreakOverride(longBreakDurationOverride)
                 await startTimer()
             }
             return
@@ -233,18 +239,38 @@ class TimerModel: NSObject, ObservableObject {
             // 该阶段尚未推进（例如 app 被挂起、靠预调度通知唤醒）：推进到下一阶段并启动
             logger.info("处理通知响应：印章阶段=\(scheduledPhaseIndex) 仍为当前，推进并启动")
             await prepareNextPhase(source: .notificationResponse, shouldSkip: false)
+            applyLongBreakOverride(longBreakDurationOverride)
             await startTimer()
         } else if currentPhaseIndex == nextOfScheduled {
             // 已自然完成并自动推进到下一阶段：仅启动，避免二次推进
             logger.info("处理通知响应：已自动推进至阶段=\(self.currentPhaseIndex)，仅启动计时器")
             playSound(.start)
+            applyLongBreakOverride(longBreakDurationOverride)
             await startTimer()
         } else {
             // 阶段已与通知不对应（reset / skip / 快捷启动后的陈旧通知）：仅启动当前阶段，绝不再推进
             logger.warning("处理通知响应：印章阶段=\(scheduledPhaseIndex) 与当前阶段=\(self.currentPhaseIndex) 不一致，仅启动当前阶段、不推进")
             playSound(.start)
+            applyLongBreakOverride(longBreakDurationOverride)
             await startTimer()
         }
+    }
+
+    /// 把当前（即将启动的）长休息缩短为指定时长。仅在当前阶段为长休息时生效。
+    /// 同时写入阶段的 `adjustedDuration`，让阶段指示器显示实际休息分钟数。
+    private func applyLongBreakOverride(_ duration: Int?) {
+        guard let duration, duration > 0,
+              phases.indices.contains(currentPhaseIndex),
+              phases[currentPhaseIndex].name == "Long Break" else { return }
+
+        timerCore.clearPausedState()
+        stateManager.phases[currentPhaseIndex].adjustedDuration = duration
+        remainingTime = duration
+        totalTime = duration
+        adjustedPhaseDuration = duration
+        timerCore.remainingTime = duration
+        timerCore.totalTime = duration
+        logger.info("长休息已改为 \(duration / 60) 分钟")
     }
 
     func requestNotificationPermission() {

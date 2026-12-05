@@ -19,11 +19,13 @@ class NotificationRepeatManager: ObservableObject {
     ///   - title: 通知标题
     ///   - body: 通知内容
     ///   - scheduledPhaseIndex: 此通知对应的倒计时阶段索引（与主通知一致，供响应时精确判断推进）
+    ///   - categoryIdentifier: 与主通知一致的 category（决定显示哪些动作按钮）
     func scheduleRepeatNotifications(
         initialDelay: TimeInterval,
         title: String,
         body: String,
-        scheduledPhaseIndex: Int
+        scheduledPhaseIndex: Int,
+        categoryIdentifier: String
     ) async {
         do {
             // 检查通知权限
@@ -50,7 +52,8 @@ class NotificationRepeatManager: ObservableObject {
                     title: title,
                     body: body,
                     repeatIndex: index,
-                    scheduledPhaseIndex: scheduledPhaseIndex
+                    scheduledPhaseIndex: scheduledPhaseIndex,
+                    categoryIdentifier: categoryIdentifier
                 )
 
                 // 创建精确触发器
@@ -84,7 +87,8 @@ class NotificationRepeatManager: ObservableObject {
         title: String,
         body: String,
         repeatIndex: Int,
-        scheduledPhaseIndex: Int
+        scheduledPhaseIndex: Int,
+        categoryIdentifier: String
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
 
@@ -105,7 +109,7 @@ class NotificationRepeatManager: ObservableObject {
         content.interruptionLevel = .timeSensitive  // 高优先级
         content.relevanceScore = 0.9  // 高相关性（比主通知更高）
         content.threadIdentifier = "PomoTAP_Notifications"
-        content.categoryIdentifier = "PHASE_COMPLETED"
+        content.categoryIdentifier = categoryIdentifier
         // 与主通知一致的阶段印章：点击重复通知的动作时也能精确路由
         content.userInfo = ["scheduledPhaseIndex": scheduledPhaseIndex]
 

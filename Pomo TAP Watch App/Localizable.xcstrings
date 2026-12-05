@@ -985,6 +985,41 @@
         }
       }
     },
+    "Shorten_Long_Break_5_Min" : {
+      "comment" : "通知动作：把即将开始的长休息改为 5 分钟并开始",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest 5 min instead"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5分休憩に変更"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5분 휴식으로 변경"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改为休息5分钟"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改為休息5分鐘"
+          }
+        }
+      }
+    },
     "Start_Immediately" : {
       "comment" : "通知动作：立即开始下一阶段",
       "localizations" : {
