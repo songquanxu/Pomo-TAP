@@ -14,6 +14,7 @@ class TimerModel: NSObject, ObservableObject {
     let sessionManager: BackgroundSessionManager  // Made public for debugging
     private let notificationManager: NotificationManager
     let sharedStatePublisher: SharedTimerStatePublisher  // 集中状态管理器（公开访问）
+    let mindfulSync = MindfulnessSyncManager()  // 付费功能：专注片段同步到健康 · 正念
 
     // MARK: - Published Properties (代理到各个管理器)
     @Published var phases: [Phase] = []
@@ -108,6 +109,7 @@ class TimerModel: NSObject, ObservableObject {
             timerCore.stopTimer()
             sessionManager.stopExtendedSession()
             cancelPendingNotifications()  // 暂停时取消通知
+            mindfulSync.endFocusSegment()
             // 暂停路径需要发布一次状态；启动路径已由 startTimer() 内部发布
             await sharedStatePublisher.updateSharedState(from: self)
         } else {
@@ -121,6 +123,7 @@ class TimerModel: NSObject, ObservableObject {
         timerCore.stopTimer()
         sessionManager.stopExtendedSession()
         cancelPendingNotifications()  // 重置时取消通知
+        mindfulSync.endFocusSegment()
 
         // 重置状态管理器
         stateManager.resetCycle()
@@ -171,6 +174,7 @@ class TimerModel: NSObject, ObservableObject {
         timerCore.stopTimer()
         sessionManager.stopExtendedSession()
         cancelPendingNotifications()  // 重置当前阶段时取消通知
+        mindfulSync.endFocusSegment()
 
         // 清除暂停状态，避免下次启动时使用旧的剩余时间
         timerCore.clearPausedState()
@@ -314,6 +318,8 @@ class TimerModel: NSObject, ObservableObject {
             cancelPendingNotifications()
         }
 
+        mindfulSync.endFocusSegment()
+
         // 直接设置到目标阶段（深链场景下的特殊处理）
         stateManager.currentPhaseIndex = phaseIndex
         stateManager.resetPhaseCompletionStatus()  // 重置所有阶段状态
@@ -373,6 +379,8 @@ class TimerModel: NSObject, ObservableObject {
 
         // 1. 原子性状态清理 - 避免残留状态导致的问题
         timerCore.clearPausedState()
+        // 离开阶段前结束专注片段（仅专注阶段有打开的片段；倒计时片段按预计结束时间截止）
+        mindfulSync.endFocusSegment()
 
         if shouldClearNotifications(for: source) {
             cancelPendingNotifications()
@@ -494,6 +502,7 @@ class TimerModel: NSObject, ObservableObject {
     @MainActor
     private func handlePeriodicUpdate() async {
         await sharedStatePublisher.updateSharedState(from: self)
+        mindfulSync.heartbeat()
         logger.debug("定期 Widget 更新已触发")
     }
 
@@ -507,6 +516,8 @@ class TimerModel: NSObject, ObservableObject {
             timerCore.enterFlowCountUp()
             // 重新启动计时器（正计时）
             await timerCore.startTimer()
+            // 专注片段延续到心流正计时（不拆分），结束时间改为停止心流时
+            mindfulSync.beginFocusSegment(expectedEnd: nil)
             logger.info("工作阶段完成，进入心流正计时模式")
             return
         }
@@ -533,6 +544,11 @@ class TimerModel: NSObject, ObservableObject {
     private func startTimer() async {
         // 启动计时器核心 - 使用当前的 remainingTime 值
         await timerCore.startTimer()
+        if stateManager.isCurrentPhaseWorkPhase() {
+            mindfulSync.beginFocusSegment(
+                expectedEnd: isInFlowCountUp ? nil : Date().addingTimeInterval(TimeInterval(remainingTime))
+            )
+        }
         await sessionManager.startExtendedSession()
 
         // 只在非心流正计时状态下发送通知

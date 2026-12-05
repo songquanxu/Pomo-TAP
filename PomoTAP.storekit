@@ -1,0 +1,49 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+
+    ]
+  },
+  "identifier" : "6F2C8B1E",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "6.0",
+      "familyShareable" : true,
+      "internalID" : "6740000001",
+      "localizations" : [
+        {
+          "description" : "专注时段自动记入健康 App 的正念分钟",
+          "displayName" : "正念同步",
+          "locale" : "zh_Hans"
+        },
+        {
+          "description" : "Log focus sessions as Mindful Minutes in Health",
+          "displayName" : "Mindfulness Sync",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "songquan.PomoTAP.mindfulSync",
+      "referenceName" : "Mindfulness Sync",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "zh_Hans",
+    "_storefront" : "CHN",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

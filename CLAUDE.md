@@ -84,6 +84,11 @@ Two-level state: `isInfiniteMode` (persisted user toggle) vs. `isInFlowCountUp` 
 ### BackgroundSessionManager
 `WKExtendedRuntimeSession` with **reference counting** (multiple start/stop calls nest). Key invariants: assign the strong reference *before* calling `start()`; fully `invalidate()` + clear any existing session before creating a new one; cleanup is synchronous; delegate methods **do not auto-restart** (that caused infinite loops). When the app backgrounds with the timer stopped, the session is torn down so the watch can enter AOD.
 
+### Paid feature: Mindfulness sync (StoreKit 2 + HealthKit)
+- `PurchaseManager.shared` (singleton, touched first in `Pomo_TAPApp.init` so the `Transaction.updates` listener starts at launch): non-consumable `songquan.PomoTAP.mindfulSync`; truth = `Transaction.currentEntitlements(for:)` (verified, not revoked), cached in UserDefaults only for first paint. Local testing uses `PomoTAP.storekit` (repo root, referenced by the Watch App scheme).
+- `TimerModel.mindfulSync` (`MindfulnessSyncManager`) writes `HKCategoryType(.mindfulSession)` samples (share-only, no read). A **focus segment** = one running stretch of a Work phase: `beginFocusSegment(expectedEnd:)` in `startTimer()` (and with `nil` when Work rolls into flow count-up, so it isn't split); `endFocusSegment()` (idempotent) on pause / `resetCycle` / `resetCurrentPhase` / quick-start navigation / **step 1 of `prepareNextPhase`**. Countdown segments end at `min(now, expectedEnd)`; the open segment is persisted and recovered on next launch via `heartbeat()` (periodic update). Segments < 60 s are dropped; failed saves go to a capped retry queue; `HKMetadataKeySyncIdentifier` dedupes. Written only when unlocked **and** the Settings toggle is on.
+- Requires the HealthKit entitlement + `NSHealthShare/UpdateUsageDescription` (build settings, localized in `InfoPlist.xcstrings`). `PrivacyPolicy.md` documents the Health usage.
+
 ## Widget / App-Group data flow
 
 Widgets never touch `TimerModel`. State crosses the target boundary through the App Group:

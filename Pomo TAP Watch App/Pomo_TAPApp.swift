@@ -29,6 +29,8 @@ struct Pomo_TAPApp: App {
 
     // 自定义初始化器
     init() {
+        // 尽早启动 StoreKit 交易监听（Transaction.updates），避免漏掉启动前完成 / 待批准的交易
+        _ = PurchaseManager.shared
         let timerModel = TimerModel()
         let deepLinkManager = DeepLinkManager(timerModel: timerModel)
 

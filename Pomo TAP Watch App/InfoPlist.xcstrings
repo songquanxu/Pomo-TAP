@@ -1,0 +1,78 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "NSHealthUpdateUsageDescription" : {
+      "comment" : "HealthKit 写入权限说明",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捏捏番茄会把你完成的专注时段记录为健康 App 中的「正念」分钟。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捏捏番茄會把你完成的專注時段記錄為健康 App 中的「正念」分鐘。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pomo TAP saves your focus sessions as Mindful Minutes in the Health app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "つまみトマトは集中セッションをヘルスケアAppの「マインドフルネス」として記録します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포모 탭은 집중 세션을 건강 앱의 마음챙김 시간으로 기록합니다."
+          }
+        }
+      }
+    },
+    "NSHealthShareUsageDescription" : {
+      "comment" : "HealthKit 读取权限说明（本 app 不读取健康数据）",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捏捏番茄不会读取你的健康数据，仅写入专注产生的正念分钟。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "捏捏番茄不會讀取你的健康資料，僅寫入專注產生的正念分鐘。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pomo TAP does not read your health data; it only writes Mindful Minutes from focus sessions."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "つまみトマトはヘルスケアデータを読み取りません。集中セッションのマインドフルネスのみを書き込みます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포모 탭은 건강 데이터를 읽지 않으며, 집중 세션의 마음챙김 시간만 기록합니다."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
