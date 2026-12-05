@@ -11,9 +11,9 @@ struct WidgetStateAdapter {
 
     // MARK: - Complication Model
     func makeComplicationState() -> ComplicationDisplayState {
-        // 提取每个阶段的时长（分钟）
+        // 提取每个阶段的时长（分钟）；优先使用调整时长（心流实际时长 / “改为休息5分钟”），与 app 内阶段指示器一致
         let phaseDurations = state.phases.map { phase in
-            phase.duration / 60  // 转换秒为分钟
+            (phase.adjustedDuration ?? phase.duration) / 60  // 转换秒为分钟
         }
 
         return ComplicationDisplayState(

@@ -178,6 +178,7 @@ class TimerModel: NSObject, ObservableObject {
         // 重置当前阶段的时间，但保持阶段索引和完成状态；
         // 同时清除本阶段的调整时长（如 “改为休息5分钟”），恢复默认时长
         stateManager.phases[currentPhaseIndex].adjustedDuration = nil
+        stateManager.saveState()
         let duration = phases[currentPhaseIndex].duration
         remainingTime = duration
         totalTime = duration
@@ -270,6 +271,7 @@ class TimerModel: NSObject, ObservableObject {
         adjustedPhaseDuration = duration
         timerCore.remainingTime = duration
         timerCore.totalTime = duration
+        stateManager.saveState()  // 持久化调整时长，重启后阶段指示器仍显示实际分钟数
         logger.info("长休息已改为 \(duration / 60) 分钟")
     }
 
@@ -516,14 +518,16 @@ class TimerModel: NSObject, ObservableObject {
     }
 
     private func initializeState() {
-        // 设置初始状态
-        let initialDuration = phases.first?.duration ?? 1500
+        // 以持久化恢复的当前阶段为准（此前误用第一阶段，重启后会出现 “长休息却显示 25:00”），
+        // 并优先使用该阶段的调整时长（如 “改为休息5分钟”）
+        let phase = phases[safe: currentPhaseIndex] ?? phases.first
+        let initialDuration = phase?.adjustedDuration ?? phase?.duration ?? 1500
         remainingTime = initialDuration
         totalTime = initialDuration
         adjustedPhaseDuration = initialDuration  // 初始化调整后的时长
         timerCore.remainingTime = initialDuration
         timerCore.totalTime = initialDuration
-        currentPhaseName = phases.first?.name ?? "Work"
+        currentPhaseName = phase?.name ?? "Work"
     }
 
     private func startTimer() async {

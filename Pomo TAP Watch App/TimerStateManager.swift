@@ -41,7 +41,8 @@ class TimerStateManager: ObservableObject {
             totalTime: 0, // This will be handled by TimerCore
             phaseCompletionStatus: phaseCompletionStatus,
             currentPhaseName: currentPhaseName,
-            completedCycles: completedCycles
+            completedCycles: completedCycles,
+            phaseAdjustedDurations: phases.map(\.adjustedDuration)
         )
 
         do {
@@ -77,6 +78,14 @@ class TimerStateManager: ObservableObject {
 
             // 设置当前阶段状态
             phaseCompletionStatus[currentPhaseIndex] = .current
+
+            // 恢复本周期内各阶段的调整时长（心流实际时长 / “改为休息5分钟”），
+            // 否则重启 app 后阶段指示器会退回默认分钟数
+            if let adjusted = state.phaseAdjustedDurations {
+                for index in phases.indices where index <= currentPhaseIndex {
+                    phases[index].adjustedDuration = adjusted[safe: index] ?? nil
+                }
+            }
         } else {
             resetCycle()
         }
@@ -177,6 +186,8 @@ struct TimerState: Codable {
     var phaseCompletionStatus: [PhaseStatus]
     var currentPhaseName: String
     var completedCycles: Int
+    /// 各阶段的调整时长（秒）；可选字段，旧版本数据缺省时自动解码为 nil
+    var phaseAdjustedDurations: [Int?]?
 
     init(currentPhaseIndex: Int = 0,
          remainingTime: Int = 1500,
@@ -184,7 +195,8 @@ struct TimerState: Codable {
          totalTime: Int = 1500,
          phaseCompletionStatus: [PhaseStatus] = [.current, .notStarted, .notStarted, .notStarted],
          currentPhaseName: String = "Work",
-         completedCycles: Int = 0) {
+         completedCycles: Int = 0,
+         phaseAdjustedDurations: [Int?]? = nil) {
         self.currentPhaseIndex = currentPhaseIndex
         self.remainingTime = remainingTime
         self.timerRunning = timerRunning
@@ -192,6 +204,7 @@ struct TimerState: Codable {
         self.phaseCompletionStatus = phaseCompletionStatus
         self.currentPhaseName = currentPhaseName
         self.completedCycles = completedCycles
+        self.phaseAdjustedDurations = phaseAdjustedDurations
     }
 }
 
