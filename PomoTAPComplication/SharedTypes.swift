@@ -193,7 +193,7 @@ enum PhaseCompletionStatus: String, Codable, Sendable {
 /// Control Center 控件的意图运行在 widget 扩展进程，无法直接驱动 app 内的计时器引擎
 /// （`DispatchSourceTimer` + `WKExtendedRuntimeSession` + 通知都在主 app 进程）。
 /// 因此控件把"待处理动作"（一个 `pomoTAP://` 深度链接）写入 App Group，并通过
-/// `openAppWhenRun` 唤起 app；app 在激活时取出并经既有的、幂等的 `DeepLinkManager` 执行。
+/// 前台意图模式（`supportedModes`）唤起 app；app 在激活时取出并经既有的、幂等的 `DeepLinkManager` 执行。
 /// 这复用了矩形复杂功能点击切换所走的同一条成熟路径。
 enum ControlActionBridge {
     /// Start/Pause 控件的 kind（用于 `ControlCenter.reloadControls(ofKind:)`）

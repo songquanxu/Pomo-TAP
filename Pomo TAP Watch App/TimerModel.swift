@@ -14,6 +14,7 @@ class TimerModel: NSObject, ObservableObject {
     let sessionManager: BackgroundSessionManager  // Made public for debugging
     private let notificationManager: NotificationManager
     let sharedStatePublisher: SharedTimerStatePublisher  // 集中状态管理器（公开访问）
+    let mindfulSync = MindfulnessSyncManager()  // 付费功能：专注片段同步到健康 · 正念
 
     // MARK: - Published Properties (代理到各个管理器)
     @Published var phases: [Phase] = []
@@ -37,6 +38,7 @@ class TimerModel: NSObject, ObservableObject {
     @Published var isInFlowCountUp: Bool = false  // 当前是否处于心流正计时状态
     @Published var enableRepeatNotifications: Bool = true  // 重复提醒开关（默认开启）
     @Published var enableFinalCountdownHaptics: Bool = true  // 最后 5 秒震动开关（默认开启）
+    @Published var showNotificationDeniedHint = false  // 通知被拒绝时的一次性提示
 
     // MARK: - Private Properties
     private let logger = Logger(subsystem: "com.songquan.pomoTAP", category: "TimerModel")
@@ -47,6 +49,7 @@ class TimerModel: NSObject, ObservableObject {
     private let repeatNotificationsKey = "enableRepeatNotifications"  // UserDefaults 键
     private let finalCountdownHapticsKey = "enableFinalCountdownHaptics"  // UserDefaults 键
     private let infiniteModeKey = "isInfiniteMode"  // 心流模式开关的持久化键
+    private let notificationDeniedHintShownKey = "notificationDeniedHintShown"
 
     // MARK: - Phase Transition Source
     private enum PhaseTransitionSource: String, CaseIterable {
@@ -108,6 +111,7 @@ class TimerModel: NSObject, ObservableObject {
             timerCore.stopTimer()
             sessionManager.stopExtendedSession()
             cancelPendingNotifications()  // 暂停时取消通知
+            mindfulSync.endFocusSegment()
             // 暂停路径需要发布一次状态；启动路径已由 startTimer() 内部发布
             await sharedStatePublisher.updateSharedState(from: self)
         } else {
@@ -121,6 +125,7 @@ class TimerModel: NSObject, ObservableObject {
         timerCore.stopTimer()
         sessionManager.stopExtendedSession()
         cancelPendingNotifications()  // 重置时取消通知
+        mindfulSync.endFocusSegment()
 
         // 重置状态管理器
         stateManager.resetCycle()
@@ -171,11 +176,15 @@ class TimerModel: NSObject, ObservableObject {
         timerCore.stopTimer()
         sessionManager.stopExtendedSession()
         cancelPendingNotifications()  // 重置当前阶段时取消通知
+        mindfulSync.endFocusSegment()
 
         // 清除暂停状态，避免下次启动时使用旧的剩余时间
         timerCore.clearPausedState()
 
-        // 重置当前阶段的时间，但保持阶段索引和完成状态
+        // 重置当前阶段的时间，但保持阶段索引和完成状态；
+        // 同时清除本阶段的调整时长（如 “改为休息5分钟”），恢复默认时长
+        stateManager.phases[currentPhaseIndex].adjustedDuration = nil
+        stateManager.saveState()
         let duration = phases[currentPhaseIndex].duration
         remainingTime = duration
         totalTime = duration
@@ -202,7 +211,9 @@ class TimerModel: NSObject, ObservableObject {
     /// - Parameter scheduledPhaseIndex: 通知 `userInfo` 中携带的“倒计时阶段印章”——即调度该通知时正在倒计时的阶段索引。
     ///   据此精确判断是否需要推进阶段，从根本上消除旧的 `remainingTime == totalTime` 启发式在
     ///   reset / skip / 快捷启动后的误判（陈旧通知不会再错误地跳过一个阶段）。
-    func handleNotificationResponse(scheduledPhaseIndex: Int? = nil) async {
+    /// - Parameter longBreakDurationOverride: 用户点击 “改为休息5分钟” 时传入的休息时长（秒）。
+    ///   仅当确定要启动的阶段是长休息时生效，把本次长休息缩短为该时长；其余阶段忽略。
+    func handleNotificationResponse(scheduledPhaseIndex: Int? = nil, longBreakDurationOverride: Int? = nil) async {
         // 取消所有待发送的重复通知（用户已响应）
         await notificationManager.cancelRepeatNotifications()
         logger.info("用户响应通知，已取消重复提醒")
@@ -218,10 +229,12 @@ class TimerModel: NSObject, ObservableObject {
             if remainingTime == totalTime && remainingTime > 0 {
                 logger.info("处理通知响应（无印章回退）：阶段疑似已切换，仅启动计时器")
                 playSound(.start)
+                applyLongBreakOverride(longBreakDurationOverride)
                 await startTimer()
             } else {
                 logger.info("处理通知响应（无印章回退）：进入下一阶段并启动计时器")
                 await prepareNextPhase(source: .notificationResponse, shouldSkip: false)
+                applyLongBreakOverride(longBreakDurationOverride)
                 await startTimer()
             }
             return
@@ -233,22 +246,46 @@ class TimerModel: NSObject, ObservableObject {
             // 该阶段尚未推进（例如 app 被挂起、靠预调度通知唤醒）：推进到下一阶段并启动
             logger.info("处理通知响应：印章阶段=\(scheduledPhaseIndex) 仍为当前，推进并启动")
             await prepareNextPhase(source: .notificationResponse, shouldSkip: false)
+            applyLongBreakOverride(longBreakDurationOverride)
             await startTimer()
         } else if currentPhaseIndex == nextOfScheduled {
             // 已自然完成并自动推进到下一阶段：仅启动，避免二次推进
             logger.info("处理通知响应：已自动推进至阶段=\(self.currentPhaseIndex)，仅启动计时器")
             playSound(.start)
+            applyLongBreakOverride(longBreakDurationOverride)
             await startTimer()
         } else {
             // 阶段已与通知不对应（reset / skip / 快捷启动后的陈旧通知）：仅启动当前阶段，绝不再推进
             logger.warning("处理通知响应：印章阶段=\(scheduledPhaseIndex) 与当前阶段=\(self.currentPhaseIndex) 不一致，仅启动当前阶段、不推进")
             playSound(.start)
+            applyLongBreakOverride(longBreakDurationOverride)
             await startTimer()
         }
     }
 
-    func requestNotificationPermission() {
-        notificationManager.requestNotificationPermission()
+    /// 把当前（即将启动的）长休息缩短为指定时长。仅在当前阶段为长休息时生效。
+    /// 同时写入阶段的 `adjustedDuration`，让阶段指示器显示实际休息分钟数。
+    private func applyLongBreakOverride(_ duration: Int?) {
+        guard let duration, duration > 0,
+              phases.indices.contains(currentPhaseIndex),
+              phases[currentPhaseIndex].name == "Long Break" else { return }
+
+        timerCore.clearPausedState()
+        stateManager.phases[currentPhaseIndex].adjustedDuration = duration
+        remainingTime = duration
+        totalTime = duration
+        adjustedPhaseDuration = duration
+        timerCore.remainingTime = duration
+        timerCore.totalTime = duration
+        stateManager.saveState()  // 持久化调整时长，重启后阶段指示器仍显示实际分钟数
+        logger.info("长休息已改为 \(duration / 60) 分钟")
+    }
+
+    /// 通知权限被拒绝：仅提示一次（持久化），之后不再打扰
+    func notificationsDenied() {
+        guard !UserDefaults.standard.bool(forKey: notificationDeniedHintShownKey) else { return }
+        UserDefaults.standard.set(true, forKey: notificationDeniedHintShownKey)
+        showNotificationDeniedHint = true
     }
 
     // MARK: - Quick Start Methods (Deep Link Handlers)
@@ -286,6 +323,8 @@ class TimerModel: NSObject, ObservableObject {
             cancelPendingNotifications()
         }
 
+        mindfulSync.endFocusSegment()
+
         // 直接设置到目标阶段（深链场景下的特殊处理）
         stateManager.currentPhaseIndex = phaseIndex
         stateManager.resetPhaseCompletionStatus()  // 重置所有阶段状态
@@ -306,6 +345,13 @@ class TimerModel: NSObject, ObservableObject {
     }
 
     func appBecameActive() async {
+        // 计时仍在运行、但后台会话已被系统结束（到达时长上限 / 出错）：在 app 回到前台时补开一个。
+        // 只在用户抬腕回到 app 时补开，不在会话代理回调里自动重启（避免循环）。
+        if timerRunning && !sessionManager.hasActiveSession {
+            logger.info("计时运行中但无后台会话，重新申请")
+            await sessionManager.startExtendedSession()
+        }
+
         // 应用变为活跃状态时的处理
         // 注意：不在这里启动会话，因为：
         // 1. 如果计时器运行，startTimer() 已经启动了会话
@@ -345,6 +391,8 @@ class TimerModel: NSObject, ObservableObject {
 
         // 1. 原子性状态清理 - 避免残留状态导致的问题
         timerCore.clearPausedState()
+        // 离开阶段前结束专注片段（仅专注阶段有打开的片段；倒计时片段按预计结束时间截止）
+        mindfulSync.endFocusSegment()
 
         if shouldClearNotifications(for: source) {
             cancelPendingNotifications()
@@ -466,6 +514,7 @@ class TimerModel: NSObject, ObservableObject {
     @MainActor
     private func handlePeriodicUpdate() async {
         await sharedStatePublisher.updateSharedState(from: self)
+        mindfulSync.heartbeat()
         logger.debug("定期 Widget 更新已触发")
     }
 
@@ -479,6 +528,8 @@ class TimerModel: NSObject, ObservableObject {
             timerCore.enterFlowCountUp()
             // 重新启动计时器（正计时）
             await timerCore.startTimer()
+            // 专注片段延续到心流正计时（不拆分），结束时间改为停止心流时
+            mindfulSync.beginFocusSegment(expectedEnd: nil)
             logger.info("工作阶段完成，进入心流正计时模式")
             return
         }
@@ -490,19 +541,26 @@ class TimerModel: NSObject, ObservableObject {
     }
 
     private func initializeState() {
-        // 设置初始状态
-        let initialDuration = phases.first?.duration ?? 1500
+        // 以持久化恢复的当前阶段为准（此前误用第一阶段，重启后会出现 “长休息却显示 25:00”），
+        // 并优先使用该阶段的调整时长（如 “改为休息5分钟”）
+        let phase = phases[safe: currentPhaseIndex] ?? phases.first
+        let initialDuration = phase?.adjustedDuration ?? phase?.duration ?? 1500
         remainingTime = initialDuration
         totalTime = initialDuration
         adjustedPhaseDuration = initialDuration  // 初始化调整后的时长
         timerCore.remainingTime = initialDuration
         timerCore.totalTime = initialDuration
-        currentPhaseName = phases.first?.name ?? "Work"
+        currentPhaseName = phase?.name ?? "Work"
     }
 
     private func startTimer() async {
         // 启动计时器核心 - 使用当前的 remainingTime 值
         await timerCore.startTimer()
+        if stateManager.isCurrentPhaseWorkPhase() {
+            mindfulSync.beginFocusSegment(
+                expectedEnd: isInFlowCountUp ? nil : Date().addingTimeInterval(TimeInterval(remainingTime))
+            )
+        }
         await sessionManager.startExtendedSession()
 
         // 只在非心流正计时状态下发送通知

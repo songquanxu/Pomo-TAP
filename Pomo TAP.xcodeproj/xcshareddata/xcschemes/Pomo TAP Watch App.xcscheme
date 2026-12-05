@@ -60,10 +60,12 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "F161DC022C9FF6750048B851"
             BuildableName = "Pomo TAP Watch App.app"
-            BlueprintName = "Pomo TAP Watch App"
             ReferencedContainer = "container:Pomo TAP.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <StoreKitConfigurationFileReference
+         identifier = "../../Pomo TAP Watch App/PomoTAP.storekit">
+      </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"
@@ -77,7 +79,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "F161DC022C9FF6750048B851"
             BuildableName = "Pomo TAP Watch App.app"
-            BlueprintName = "Pomo TAP Watch App"
             ReferencedContainer = "container:Pomo TAP.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

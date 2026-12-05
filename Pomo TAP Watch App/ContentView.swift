@@ -16,6 +16,8 @@ struct ContentView: View {
     @Environment(\.isLuminanceReduced) var isLuminanceReduced
     @State private var showResetDialog = false
     @State private var selectedTab = 0  // 当前选中的标签页
+    /// watchOS 27+：系统倾向降低资源占用（如低电量）时，关闭彩虹渐变与过渡动画
+    @State private var prefersReducedResources = false
 
     private let logger = Logger(subsystem: "com.songquan.pomoTAP", category: "ContentView")
 
@@ -30,6 +32,11 @@ struct ContentView: View {
                 .tag(1)
         }
         .tabViewStyle(.page)
+        .background {
+            if #available(watchOS 27.0, *) {
+                ReducedResourceUsageObserver(value: $prefersReducedResources)
+            }
+        }
         .onChange(of: scenePhase) { oldPhase, newPhase in
             Task {
                 switch newPhase {
@@ -178,9 +185,9 @@ struct ContentView: View {
 
     private func topDateView() -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(dateString().prefix(5)) // 只显示月日，如 "12/25"
+            Text(Date.now, format: .dateTime.month(.defaultDigits).day()) // 本地化短日期，如 "12/25"
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
-            Text(weekdayString().prefix(3)) // 只显示周几的缩写，如 "周一"
+            Text(Date.now, format: .dateTime.weekday(.abbreviated)) // 本地化星期缩写，如 "周一"
                 .font(.system(size: 12, weight: .regular, design: .rounded))
                 .foregroundStyle(.secondary)
         }
@@ -254,9 +261,15 @@ struct ContentView: View {
             .trim(from: 0.0, to: progress)
             .stroke(style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round))
             .rotationEffect(Angle(degrees: 270.0))
-            .animation(timerModel.isTransitioning ? .easeInOut(duration: 0.5) : .none, value: progress)
+            .animation(timerModel.isTransitioning && !prefersReducedResources ? .easeInOut(duration: 0.5) : .none, value: progress)
 
-        if timerModel.isInFlowCountUp {
+        if timerModel.isInFlowCountUp && prefersReducedResources {
+            // 降低资源占用：心流环用纯金色代替彩虹角度渐变
+            return AnyView(ring
+                .foregroundStyle(Color.yellow)
+                .opacity(isLuminanceReduced ? 0.5 : 1.0)
+            )
+        } else if timerModel.isInFlowCountUp {
             // 心流正计时模式：彩虹渐变色
             // AOD 模式下降低整体亮度
             return AnyView(ring
@@ -336,28 +349,10 @@ struct ContentView: View {
         }
     }
 
-    private func dateString() -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMMd", options: 0, locale: Locale.current)
-        return formatter.string(from: Date())
-    }
-
-    private func weekdayString() -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE"
-        formatter.locale = Locale.current
-        return formatter.string(from: Date())
-    }
-
+    /// mm:ss（分钟不封顶，心流可显示 75:00）。不再每秒新建 DateComponentsFormatter。
     private func timeString(time: Int) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.minute, .second]
-        formatter.unitsStyle = .positional
-        formatter.zeroFormattingBehavior = .pad
-
-        // 所有状态下都显示完整格式 "mm:ss"
-        // AOD 模式下的亮度降低通过 Ring opacity 和 privacySensitive() 实现
-        return formatter.string(from: TimeInterval(time)) ?? ""
+        let clamped = max(time, 0)
+        return String(format: "%02d:%02d", clamped / 60, clamped % 60)
     }
 
     // AOD 模式专用时间格式
@@ -379,6 +374,20 @@ struct ContentView: View {
                 return String(format: ":%02d", seconds)
             }
         }
+    }
+}
+
+/// 读取 watchOS 27 新增的 `systemPrefersReducedResourceUsage` 并回写给不受版本限制的父视图
+@available(watchOS 27.0, *)
+private struct ReducedResourceUsageObserver: View {
+    @Environment(\.systemPrefersReducedResourceUsage) private var reduced
+    @Binding var value: Bool
+
+    var body: some View {
+        Color.clear
+            .onChange(of: reduced, initial: true) { _, newValue in
+                value = newValue
+            }
     }
 }
 
