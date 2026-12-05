@@ -126,6 +126,7 @@ Widgets never touch `TimerModel`. State crosses the target boundary through the 
 - **Cross-target types:** types the main app needs (e.g. `NotificationEvent`) live in the **main app target**, not the widget extension — the app can't import from the extension. Only runtime data structures (`SharedTimerState`, etc.) belong in the shared `SharedTypes.swift`.
 - **Standard SwiftUI controls get Liquid Glass automatically** — don't add `.glassEffect()` to buttons/toolbars/lists. The main timer's Reset and Start/Pause/Stop buttons are intentional custom circles (`.buttonStyle(.plain)` + `Circle()` backgrounds).
 - **Digital Crown time adjustment is NOT implemented** despite older docs describing it. `TabView(.page)` reserves the Crown for paging; any future Crown use needs `@FocusState`-gated `.focusable()`.
+- **Export compliance key lives on the container too:** App Store Connect reads `ITSAppUsesNonExemptEncryption` from the top-level iOS stub (`Pomo TAP`, `watchapp2-container`), not only the watch app's plist. All three targets set it to `NO` (`INFOPLIST_KEY_ITSAppUsesNonExemptEncryption` on the container/widget, the plist key on the watch app); dropping it from the container brings back "Missing Compliance" on every upload.
 - **Xcode 16+ index corruption:** if the IDE reports "Cannot find type X" but `xcodebuild` succeeds and the file exists, it's `PBXFileSystemSynchronizedRootGroup` index desync — clear `~/Library/Developer/Xcode/DerivedData/Pomo_TAP-*` and clean.
 
 ## Working agreement
