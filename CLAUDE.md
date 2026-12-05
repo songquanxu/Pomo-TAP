@@ -15,7 +15,7 @@ Pomo-TAP (捏捏番茄) is a **watchOS-only** Pomodoro timer built with SwiftUI 
 
 This is a watchOS app; meaningful run/testing requires Xcode + a paired Watch simulator or device. Command-line builds verify compilation.
 
-**Build env:** the default `xcode-select -p` here points at `/Library/Developer/CommandLineTools`, which **cannot** build the project (`xcodebuild requires Xcode`). Prefix builds with the full Xcode: `export DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer`. For a compile-only check without signing, append `-destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO`.
+**Build env:** the default `xcode-select -p` here points at `/Library/Developer/CommandLineTools`, which **cannot** build the project (`xcodebuild requires Xcode`). Prefix builds with the full Xcode: `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. For a compile-only check without signing, append `-destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO`.
 
 ```bash
 # Build the watch app (Debug) — DEVELOPER_DIR must point at a full Xcode, not CommandLineTools
