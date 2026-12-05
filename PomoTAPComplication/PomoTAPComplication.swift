@@ -135,22 +135,13 @@ struct Provider: TimelineProvider {
     }
 
     private func calculateRelevance(for state: ComplicationDisplayState, at date: Date) -> TimelineEntryRelevance {
-        var score: Float = 0
+        // 未运行时相关度为 0：TimelineEntryRelevance 是与本小组件自身历史分数比较的相对值，
+        // 拉开 “空闲” 与 “运行” 的差距，系统才会在计时期间把它推到智能叠放显著位置。
+        guard state.isRunning else { return TimelineEntryRelevance(score: 0) }
 
-        if state.isRunning {
-            score += 50
-            if state.displayMode == .flow || state.countdownRemaining <= 300 {
-                score += 30
-            }
-        } else {
-            score += 10
-        }
-
-        let calendar = Calendar.current
-        let hour = calendar.component(.hour, from: date)
-        let weekday = calendar.component(.weekday, from: date)
-        if (2...6).contains(weekday) && (9...18).contains(hour) {
-            score += 5
+        var score: Float = 60
+        if state.displayMode == .flow || state.countdownRemaining <= 300 {
+            score += 25
         }
 
         if state.phaseType == .work && state.countdownRemaining <= 600 && state.countdownRemaining > 300 {

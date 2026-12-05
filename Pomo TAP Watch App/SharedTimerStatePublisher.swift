@@ -41,6 +41,9 @@ class SharedTimerStatePublisher: ObservableObject {
                 WidgetCenter.shared.reloadAllTimelines()
                 // 同步刷新控制中心控件，使其启停状态与计时器一致
                 ControlCenter.shared.reloadControls(ofKind: ControlActionBridge.startPauseControlKind)
+                // 关键：RelevanceConfiguration 的 relevance() 只有在被显式失效后才会被系统重新查询。
+                // 启动 / 暂停 / 换阶段时通知系统重算，Smart Focus 卡片才能及时被推到智能叠放顶部（或撤下）。
+                WidgetCenter.shared.invalidateRelevance(ofKind: ControlActionBridge.relevanceWidgetKind)
                 logger.info("🔄 Widget 已刷新 (智能触发)")
             } else {
                 logger.debug("⏭️  跳过 Widget 刷新 (状态无关键变化)")

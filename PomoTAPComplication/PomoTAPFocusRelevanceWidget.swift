@@ -41,8 +41,9 @@ struct SmartFocusRelevanceProvider: RelevanceEntriesProvider {
     }
 
     /// 声明何时应把卡片推到智能叠放顶部。
-    /// - 倒计时运行：阶段结束前最后 5 分钟用 `.scheduled`（时间敏感、优先级最高）。
-    /// - 心流正计时：当前起一段时间内用 `.default`，让深度专注期间也能随手取用。
+    /// 计时运行期间整段都用最高优先级 `.scheduled`：番茄钟是用户主动发起、带明确结束时间的
+    /// 时间敏感活动，运行时应始终位于叠放显著位置；暂停 / 空闲时返回空，让出位置。
+    /// app 在启动 / 暂停 / 换阶段时调用 `WidgetCenter.invalidateRelevance(ofKind:)` 触发本方法重算。
     func relevance() async -> WidgetRelevance<SmartFocusConfigurationIntent> {
         guard let shared = Self.loadSharedState(), shared.timerRunning else {
             return WidgetRelevance([])
@@ -53,29 +54,26 @@ struct SmartFocusRelevanceProvider: RelevanceEntriesProvider {
         var attributes: [WidgetRelevanceAttribute<SmartFocusConfigurationIntent>] = []
 
         if shared.displayMode == .countdown, let endDate = shared.phaseEndDate, endDate > now {
-            // 整个剩余阶段：低优先级常驻
+            // 整个剩余阶段：最高优先级
             attributes.append(
                 WidgetRelevanceAttribute(
                     configuration: configuration,
-                    context: .date(interval: DateInterval(start: now, end: endDate), kind: .default)
+                    context: .date(interval: DateInterval(start: now, end: endDate), kind: .scheduled)
                 )
             )
-            // 结束前最后 5 分钟：高优先级（时间敏感）
-            let leadStart = max(endDate.addingTimeInterval(-5 * 60), now)
-            if leadStart < endDate {
-                attributes.append(
-                    WidgetRelevanceAttribute(
-                        configuration: configuration,
-                        context: .date(interval: DateInterval(start: leadStart, end: endDate), kind: .scheduled)
-                    )
-                )
-            }
-        } else if shared.displayMode == .flow {
-            // 心流无固定结束：从现在起 1 小时内保持可用
+            // 阶段结束后 10 分钟：等待用户开始下一阶段（若 app 在结束时仍存活，会随状态失效而撤下）
             attributes.append(
                 WidgetRelevanceAttribute(
                     configuration: configuration,
-                    context: .date(interval: DateInterval(start: now, end: now.addingTimeInterval(60 * 60)), kind: .default)
+                    context: .date(interval: DateInterval(start: endDate, end: endDate.addingTimeInterval(10 * 60)), kind: .default)
+                )
+            )
+        } else if shared.displayMode == .flow {
+            // 心流无固定结束：从现在起 2 小时内保持显著（停止心流时会失效重算）
+            attributes.append(
+                WidgetRelevanceAttribute(
+                    configuration: configuration,
+                    context: .date(interval: DateInterval(start: now, end: now.addingTimeInterval(2 * 60 * 60)), kind: .scheduled)
                 )
             )
         }
