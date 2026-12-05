@@ -77,7 +77,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "F161DC022C9FF6750048B851"
             BuildableName = "Pomo TAP Watch App.app"
-            BlueprintName = "Pomo TAP Watch App"
             ReferencedContainer = "container:Pomo TAP.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -111,7 +110,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "F14B31482CDCE9A60047AE18"
             BuildableName = "PomoTAPComplicationExtension.appex"
-            BlueprintName = "PomoTAPComplicationExtension"
             ReferencedContainer = "container:Pomo TAP.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

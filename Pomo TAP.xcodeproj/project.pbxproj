@@ -79,6 +79,13 @@
 			);
 			target = F161DC022C9FF6750048B851 /* Pomo TAP Watch App */;
 		};
+		F1C6510B2CA3C8DD00399991 /* Exceptions for "Pomo TAP Watch App" folder in "Pomo TAP Watch App" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				PomoTAP.storekit,
+			);
+			target = F161DC022C9FF6750048B851 /* Pomo TAP Watch App */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -93,6 +100,9 @@
 		};
 		F161DC072C9FF6750048B851 /* Pomo TAP Watch App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F1C6510B2CA3C8DD00399991 /* Exceptions for "Pomo TAP Watch App" folder in "Pomo TAP Watch App" target */,
+			);
 			path = "Pomo TAP Watch App";
 			sourceTree = "<group>";
 		};
