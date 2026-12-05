@@ -79,13 +79,6 @@
 			);
 			target = F161DC022C9FF6750048B851 /* Pomo TAP Watch App */;
 		};
-		F1C6510B2CA3C8DD00399991 /* Exceptions for "Pomo TAP Watch App" folder in "Pomo TAP Watch App" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = F161DC022C9FF6750048B851 /* Pomo TAP Watch App */;
-		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -100,9 +93,6 @@
 		};
 		F161DC072C9FF6750048B851 /* Pomo TAP Watch App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				F1C6510B2CA3C8DD00399991 /* Exceptions for "Pomo TAP Watch App" folder in "Pomo TAP Watch App" target */,
-			);
 			path = "Pomo TAP Watch App";
 			sourceTree = "<group>";
 		};
@@ -531,6 +521,8 @@
 				);
 				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "songquan.Pomo-TAP.watchkitapp";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -565,6 +557,8 @@
 				);
 				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "songquan.Pomo-TAP.watchkitapp";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;

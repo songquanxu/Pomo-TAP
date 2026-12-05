@@ -89,15 +89,13 @@ struct QuickStartCircularView: View {
     var body: some View {
         ZStack {
             // Apple HIG: AccessoryWidgetBackground for consistent backdrop
+            // 只用系统背景 + 着色图标：实心彩色圆在 watchOS 26+ 着色 / 强调表盘上会变成一整块单色圆
             AccessoryWidgetBackground()
-
-            Circle()
-                .fill(.orange.gradient)
 
             // HIG standard: 20pt medium for circular icons
             Image(systemName: entry.action.symbol)
                 .font(WidgetTypography.Circular.icon)
-                .foregroundStyle(.white)
+                .foregroundStyle(.orange)
                 .widgetAccentable()
         }
         .containerBackground(.clear, for: .widget)
@@ -110,19 +108,11 @@ struct QuickStartCornerView: View {
     var entry: QuickStartEntry
 
     var body: some View {
-        ZStack {
-            // Apple HIG: AccessoryWidgetBackground for consistent backdrop
-            AccessoryWidgetBackground()
-
-            Circle()
-                .fill(.orange.gradient)
-
-            // HIG standard: 12pt medium for corner icons
-            Image(systemName: entry.action.symbol)
-                .font(WidgetTypography.Corner.icon)
-                .foregroundStyle(.white)
-                .widgetAccentable()
-        }
+        // 角落复杂功能：图标 + 系统弧形标签即可，不叠加实心彩色背景
+        Image(systemName: entry.action.symbol)
+            .font(WidgetTypography.Corner.icon)
+            .foregroundStyle(.orange)
+            .widgetAccentable()
         .widgetLabel {
             // HIG standard: 13pt regular rounded for corner labels
             Text(entry.action.title)

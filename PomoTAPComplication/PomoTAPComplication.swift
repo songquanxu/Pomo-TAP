@@ -66,11 +66,7 @@ struct Provider: TimelineProvider {
                 return
             }
 
-            let highFrequency = currentEntry.state.isRunning && currentEntry.state.displayMode == .countdown
-            let entries = timelineEntries(
-                from: currentEntry,
-                prefersHighFrequencyUpdates: highFrequency
-            )
+            let entries = timelineEntries(from: currentEntry)
             completion(Timeline(entries: entries, policy: .atEnd))
         } catch {
             logger.error("生成时间线失败: \(error.localizedDescription)")
@@ -79,56 +75,30 @@ struct Provider: TimelineProvider {
     }
 
     // MARK: - Timeline helpers
-    private func timelineEntries(
-        from entry: ComplicationEntry,
-        prefersHighFrequencyUpdates: Bool
-    ) -> [ComplicationEntry] {
+    /// 进度环 / 计时文本均由系统按日期自动推进（`ProgressView(timerInterval:)`、`Text(.timer)`），
+    /// 时间线不再需要逐分钟条目，只在相关度变化的节点（结束前 10 / 5 分钟、结束时）补条目。
+    private func timelineEntries(from entry: ComplicationEntry) -> [ComplicationEntry] {
         var entries: [ComplicationEntry] = [entry]
-        let calendar = Calendar.current
-        let now = entry.date
         let state = entry.state
 
-        if state.displayMode == .flow {
-            // 心流模式：每分钟更新，最多 30 分钟
-            let maxMinutes = 30
-            for minute in 1...maxMinutes {
-                guard let futureDate = calendar.date(byAdding: .minute, value: minute, to: now) else { continue }
-                let futureState = state.updatedForFlow(elapsed: state.flowElapsed + minute * 60)
-                let entry = ComplicationEntry(
-                    date: futureDate,
-                    state: futureState,
-                    relevance: calculateRelevance(for: futureState, at: futureDate)
-                )
-                entries.append(entry)
-            }
-        } else {
-            let remainingSeconds = state.countdownRemaining
-            let intervals = prefersHighFrequencyUpdates
-                ? generateActiveModeIntervals(remainingSeconds: remainingSeconds)
-                : generateAODModeIntervals(remainingSeconds: remainingSeconds)
-
-            for seconds in intervals {
-                guard let futureDate = calendar.date(byAdding: .second, value: seconds, to: now) else { continue }
-                let futureRemaining = max(remainingSeconds - seconds, 0)
-                let futureState = state.updatedForCountdown(remaining: futureRemaining)
-                let entry = ComplicationEntry(
-                    date: futureDate,
-                    state: futureState,
-                    relevance: calculateRelevance(for: futureState, at: futureDate)
-                )
-                entries.append(entry)
-            }
-
-            if let endDate = calendar.date(byAdding: .second, value: remainingSeconds, to: now) {
-                let finalState = state.updatedForCountdown(remaining: 0, isRunning: false, progress: 1.0)
-                let finalEntry = ComplicationEntry(
-                    date: endDate,
-                    state: finalState,
-                    relevance: TimelineEntryRelevance(score: 80)
-                )
-                entries.append(finalEntry)
-            }
+        guard state.displayMode == .countdown, let endDate = state.phaseEndDate, endDate > entry.date else {
+            // 心流：环满、时间文本自走，单条目即可（停止心流时 app 会刷新时间线）
+            return entries
         }
+
+        for lead in [600, 300] {
+            let date = endDate.addingTimeInterval(-Double(lead))
+            guard date > entry.date else { continue }
+            let futureState = state.updatedForCountdown(remaining: lead)
+            entries.append(ComplicationEntry(
+                date: date,
+                state: futureState,
+                relevance: calculateRelevance(for: futureState, at: date)
+            ))
+        }
+
+        let finalState = state.updatedForCountdown(remaining: 0, isRunning: false, progress: 1.0)
+        entries.append(ComplicationEntry(date: endDate, state: finalState, relevance: TimelineEntryRelevance(score: 80)))
 
         logger.debug("生成时间线：\(entries.count)条，模式：\(state.displayMode.rawValue)")
         return entries
@@ -192,42 +162,6 @@ struct Provider: TimelineProvider {
     }
 
     // MARK: - 时间间隔生成
-    private func generateActiveModeIntervals(remainingSeconds: Int) -> [Int] {
-        generateTimeIntervals(remainingSeconds: remainingSeconds)
-    }
-
-    private func generateAODModeIntervals(remainingSeconds: Int) -> [Int] {
-        var intervals: [Int] = []
-        for second in stride(from: 300, to: remainingSeconds, by: 300) {
-            intervals.append(second)
-        }
-        if remainingSeconds > 60 && remainingSeconds < 300 {
-            intervals.append(remainingSeconds - 60)
-        }
-        return intervals
-    }
-
-    private func generateTimeIntervals(remainingSeconds: Int) -> [Int] {
-        var intervals: [Int] = []
-        let firstPhaseEnd = min(5 * 60, remainingSeconds)
-        let lastPhaseStart = max(remainingSeconds - 5 * 60, firstPhaseEnd)
-
-        for second in stride(from: 60, to: firstPhaseEnd, by: 60) {
-            intervals.append(second)
-        }
-        if lastPhaseStart > firstPhaseEnd {
-            for second in stride(from: firstPhaseEnd + 300, to: lastPhaseStart, by: 300) {
-                intervals.append(second)
-            }
-        }
-        if lastPhaseStart < remainingSeconds {
-            let startMinute = (lastPhaseStart / 60 + 1) * 60
-            for second in stride(from: startMinute, to: remainingSeconds, by: 60) {
-                intervals.append(second)
-            }
-        }
-        return intervals
-    }
 }
 
 // MARK: - 错误类型
@@ -243,23 +177,15 @@ struct CircularComplicationView: View {
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
-            Gauge(value: gaugeProgress, in: 0...1) {
-            } currentValueLabel: {
+            PhaseProgressRing(state: entry.state, tint: ringColor) {
                 Image(systemName: entry.state.isInFlow ? "infinity" : phaseSymbol(for: entry.state))
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(iconColor)
                     .widgetAccentable()
             }
-            .gaugeStyle(.accessoryCircularCapacity)
-            .tint(ringColor)
         }
         .containerBackground(.clear, for: .widget)
         .widgetURL(URL(string: "pomoTAP://open")!)
-    }
-
-    private var gaugeProgress: Double {
-        let baseProgress = entry.state.isInFlow ? 1.0 : entry.state.progressValueForGauge
-        return min(max(baseProgress, 0.0), 1.0)
     }
 
     private var ringColor: Color {
@@ -284,14 +210,11 @@ struct RectangularComplicationView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             // 左侧：Gauge（点击整个 complication 通过 widgetURL 切换计时器）
-            Gauge(value: gaugeProgress, in: 0...1) {
-            } currentValueLabel: {
+            PhaseProgressRing(state: entry.state, tint: ringColor) {
                 Image(systemName: buttonIcon)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(iconColor)
             }
-            .gaugeStyle(.accessoryCircularCapacity)
-            .tint(ringColor)
             .frame(width: 42, height: 42)
 
             // 右侧：信息区域
@@ -327,10 +250,6 @@ struct RectangularComplicationView: View {
     }
 
     // MARK: - 左侧 Gauge 相关
-
-    private var gaugeProgress: Double {
-        min(max(entry.state.progressValueForGauge, 0.0), 1.0)
-    }
 
     private var buttonIcon: String {
         entry.state.isRunning ? "pause.fill" : "play.fill"
@@ -511,8 +430,7 @@ struct CornerComplicationView: View {
     private var progressLabel: some View {
         let state = entry.state
         // 倒计时运行中：用系统日期驱动的进度条，让弧线随时间实时填充（0→1）
-        if state.displayMode == .countdown, state.isRunning, let endDate = state.phaseEndDate,
-           let interval = liveInterval(end: endDate) {
+        if let interval = state.liveCountdownInterval {
             ProgressView(timerInterval: interval, countsDown: false) {
                 EmptyView()
             } currentValueLabel: {
@@ -521,13 +439,6 @@ struct CornerComplicationView: View {
         } else {
             ProgressView(value: state.progressValueForGauge, total: 1.0)
         }
-    }
-
-    /// 计算进度条的实时区间：起点优先用已锚定的 entry.date，否则用当前时间；保证 start < end。
-    private func liveInterval(end: Date) -> ClosedRange<Date>? {
-        let start = entry.date < end ? entry.date : Date()
-        guard start < end else { return nil }
-        return start...end
     }
 }
 
@@ -600,7 +511,42 @@ private func timeString(from seconds: Int) -> String {
     return "\(minutes)m"
 }
 
+/// 阶段进度环：倒计时运行中用系统按日期自动推进的 `ProgressView(timerInterval:)`（无需时间线逐分钟刷新），
+/// 其余状态（暂停 / 空闲 / 心流满环）用静态 `Gauge`。
+struct PhaseProgressRing<Label: View>: View {
+    let state: ComplicationDisplayState
+    let tint: Color
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if let interval = state.liveCountdownInterval {
+            ProgressView(timerInterval: interval, countsDown: false) {
+                EmptyView()
+            } currentValueLabel: {
+                label()
+            }
+            .progressViewStyle(.circular)
+            .tint(tint)
+        } else {
+            Gauge(value: state.isInFlow ? 1.0 : min(max(state.progressValueForGauge, 0), 1), in: 0...1) {
+            } currentValueLabel: {
+                label()
+            }
+            .gaugeStyle(.accessoryCircularCapacity)
+            .tint(tint)
+        }
+    }
+}
+
 extension ComplicationDisplayState {
+    /// 倒计时运行中时，本阶段从开始到结束的真实时间区间（开始 = 结束 − 阶段总时长）
+    var liveCountdownInterval: ClosedRange<Date>? {
+        guard displayMode == .countdown, isRunning, let end = phaseEndDate, totalDuration > 0 else { return nil }
+        let start = end.addingTimeInterval(-Double(totalDuration))
+        guard start < end else { return nil }
+        return start...end
+    }
+
     var progressValueForGauge: Double {
         if isInFlow {
             return min(Double(flowElapsed) / Double(max(totalDuration, 1)), 1.0)
@@ -673,6 +619,56 @@ struct PomoTAPComplicationView: View {
 }
 
 // MARK: - Widget Definition
+// MARK: - Previews
+#if DEBUG
+private extension ComplicationEntry {
+    static func preview(running: Bool, flow: Bool = false, remaining: Int = 10 * 60) -> ComplicationEntry {
+        let now = Date()
+        let total = 25 * 60
+        let state = ComplicationDisplayState(
+            displayMode: flow ? .flow : (running ? .countdown : .paused),
+            phaseType: .work,
+            isRunning: running,
+            countdownRemaining: remaining,
+            flowElapsed: flow ? 8 * 60 : 0,
+            totalDuration: total,
+            progress: 1 - Double(remaining) / Double(total),
+            phaseEndDate: running && !flow ? now.addingTimeInterval(Double(remaining)) : nil,
+            flowStartDate: flow ? now.addingTimeInterval(-8 * 60) : nil,
+            currentPhaseName: "Work",
+            nextPhaseName: "Short Break",
+            nextPhaseDuration: 5 * 60,
+            completedCycles: 3,
+            hasSkippedInCurrentCycle: false,
+            phaseStatuses: [.normalCompleted, .normalCompleted, .current, .notStarted],
+            phaseDurations: [25, 5, 25, 15]
+        )
+        return ComplicationEntry(date: now, state: state, relevance: nil)
+    }
+}
+
+#Preview("Circular", as: .accessoryCircular) {
+    PomoTAPComplication()
+} timeline: {
+    ComplicationEntry.preview(running: true)
+    ComplicationEntry.preview(running: false)
+    ComplicationEntry.preview(running: true, flow: true)
+}
+
+#Preview("Rectangular", as: .accessoryRectangular) {
+    PomoTAPComplication()
+} timeline: {
+    ComplicationEntry.preview(running: true)
+    ComplicationEntry.preview(running: false)
+}
+
+#Preview("Corner", as: .accessoryCorner) {
+    PomoTAPComplication()
+} timeline: {
+    ComplicationEntry.preview(running: true)
+}
+#endif
+
 struct PomoTAPComplication: Widget {
     private let kind = "PomoTAPComplication"
 

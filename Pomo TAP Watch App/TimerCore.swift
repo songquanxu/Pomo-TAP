@@ -1,7 +1,6 @@
 import SwiftUI
 import WatchKit
 import Combine
-import AVFoundation
 import os
 
 // MARK: - 核心计时逻辑

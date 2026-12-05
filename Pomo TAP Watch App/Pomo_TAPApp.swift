@@ -18,14 +18,8 @@ struct Pomo_TAPApp: App {
     // 深度链接管理器
     @StateObject private var deepLinkManager: DeepLinkManager
 
-    // 添加状态变量来控制权限提示
-    @State private var showNotificationPermissionAlert = false
-
     // 场景阶段：用于在 app 激活时消费来自控制中心控件的待处理动作
     @Environment(\.scenePhase) private var scenePhase
-
-    // 添加权限检查管理器
-    private let permissionManager = PermissionManager()
 
     // 自定义初始化器
     init() {
@@ -33,6 +27,8 @@ struct Pomo_TAPApp: App {
         _ = PurchaseManager.shared
         let timerModel = TimerModel()
         let deepLinkManager = DeepLinkManager(timerModel: timerModel)
+        // App Intents / App Shortcuts 经同一个 DeepLinkManager 执行
+        TimerIntentRouter.deepLinkManager = deepLinkManager
 
         self._timerModel = StateObject(wrappedValue: timerModel)
         self._deepLinkManager = StateObject(wrappedValue: deepLinkManager)
@@ -55,29 +51,16 @@ struct Pomo_TAPApp: App {
                         drainPendingControlAction()
                     }
                 }
-                .alert(NSLocalizedString("需要通知权限", comment: ""), isPresented: $showNotificationPermissionAlert) {
-                    Button(NSLocalizedString("去设置", comment: ""), role: .none) {
-                        openSettings()
-                    }
-                    Button(NSLocalizedString("稍后再说", comment: ""), role: .cancel) { }
+                // 通知权限：不在启动时索要，而是在第一次开始计时时请求（见 NotificationManager.ensureAuthorization）；
+                // 若已被拒绝，只在开始计时时提示一次，不再每次启动都弹窗打扰
+                .alert(NSLocalizedString("需要通知权限", comment: ""), isPresented: $timerModel.showNotificationDeniedHint) {
+                    Button(NSLocalizedString("OK", comment: "确认按钮"), role: .cancel) { }
                 } message: {
-                    Text(NSLocalizedString("NotificationPermissionDescription", comment: ""))
+                    Text(NSLocalizedString("Notification_Denied_Hint", comment: "通知被拒绝时的开启指引"))
                 }
                 .task {
                     // 冷启动（由控件唤起）时也消费一次待处理动作
                     drainPendingControlAction()
-
-                    // 在视图加载后检查权限
-                    let status = await permissionManager.checkNotificationPermission()
-                    switch status {
-                    case .notDetermined:
-                        // 使用TimerModel中的NotificationManager
-                        timerModel.requestNotificationPermission()
-                    case .denied:
-                        showNotificationPermissionAlert = true
-                    default:
-                        break
-                    }
                 }
         }
     }
@@ -112,21 +95,5 @@ struct Pomo_TAPApp: App {
         case .unsupported(let action):
             print("⚠️ 不支持的深度链接操作: \(action)")
         }
-    }
-
-
-    // 打开系统设置
-    private func openSettings() {
-        if let settingsUrl = URL(string: "x-apple-watch://") {
-            WKApplication.shared().openSystemURL(settingsUrl)
-        }
-    }
-}
-
-// 权限管理器
-private actor PermissionManager {
-    func checkNotificationPermission() async -> UNAuthorizationStatus {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        return settings.authorizationStatus
     }
 }

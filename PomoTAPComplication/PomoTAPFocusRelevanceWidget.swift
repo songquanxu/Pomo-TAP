@@ -139,15 +139,13 @@ struct SmartFocusWidgetView: View {
     var body: some View {
         let state = entry.state
         HStack(spacing: 10) {
-            Gauge(value: min(max(state.progressValueForGauge, 0), 1), in: 0...1) {
-            } currentValueLabel: {
+            // 单条目无时间线：用系统按日期推进的进度环，否则静态 Gauge 会停在加载那一刻
+            PhaseProgressRing(state: state, tint: accentColor(for: state)) {
                 Image(systemName: iconName(for: state))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(accentColor(for: state))
                     .widgetAccentable()
             }
-            .gaugeStyle(.accessoryCircularCapacity)
-            .tint(accentColor(for: state))
             .frame(width: 38, height: 38)
 
             VStack(alignment: .leading, spacing: 2) {

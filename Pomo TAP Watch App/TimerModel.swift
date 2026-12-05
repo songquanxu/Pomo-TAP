@@ -38,6 +38,7 @@ class TimerModel: NSObject, ObservableObject {
     @Published var isInFlowCountUp: Bool = false  // 当前是否处于心流正计时状态
     @Published var enableRepeatNotifications: Bool = true  // 重复提醒开关（默认开启）
     @Published var enableFinalCountdownHaptics: Bool = true  // 最后 5 秒震动开关（默认开启）
+    @Published var showNotificationDeniedHint = false  // 通知被拒绝时的一次性提示
 
     // MARK: - Private Properties
     private let logger = Logger(subsystem: "com.songquan.pomoTAP", category: "TimerModel")
@@ -48,6 +49,7 @@ class TimerModel: NSObject, ObservableObject {
     private let repeatNotificationsKey = "enableRepeatNotifications"  // UserDefaults 键
     private let finalCountdownHapticsKey = "enableFinalCountdownHaptics"  // UserDefaults 键
     private let infiniteModeKey = "isInfiniteMode"  // 心流模式开关的持久化键
+    private let notificationDeniedHintShownKey = "notificationDeniedHintShown"
 
     // MARK: - Phase Transition Source
     private enum PhaseTransitionSource: String, CaseIterable {
@@ -279,8 +281,11 @@ class TimerModel: NSObject, ObservableObject {
         logger.info("长休息已改为 \(duration / 60) 分钟")
     }
 
-    func requestNotificationPermission() {
-        notificationManager.requestNotificationPermission()
+    /// 通知权限被拒绝：仅提示一次（持久化），之后不再打扰
+    func notificationsDenied() {
+        guard !UserDefaults.standard.bool(forKey: notificationDeniedHintShownKey) else { return }
+        UserDefaults.standard.set(true, forKey: notificationDeniedHintShownKey)
+        showNotificationDeniedHint = true
     }
 
     // MARK: - Quick Start Methods (Deep Link Handlers)

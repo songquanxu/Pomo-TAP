@@ -31,21 +31,27 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     }
 
     // MARK: - Public Methods
-    func requestNotificationPermission() {
-        Task {
+    /// 确保通知已授权：首次（未决定）时在此刻请求——即用户第一次开始计时时，而不是启动时（HIG：在需要时再索要权限）。
+    /// 已被拒绝时通知 TimerModel 给出一次性提示。
+    func ensureAuthorization() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return true
+        case .notDetermined:
             do {
-                let granted = try await UNUserNotificationCenter.current().requestAuthorization(
-                    options: [.alert, .sound, .badge]
-                )
-                if granted {
-                    // category 已在 init 中注册，这里仅记录授权结果
-                    logger.info("通知权限已获得")
-                } else {
-                    logger.warning("用户拒绝了通知权限")
-                }
+                let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+                logger.info("通知权限请求结果: \(granted)")
+                return granted
             } catch {
                 logger.error("请求通知权限时出错: \(error.localizedDescription)")
+                return false
             }
+        case .denied:
+            timerModel?.notificationsDenied()
+            return false
+        @unknown default:
+            return false
         }
     }
 
@@ -56,9 +62,8 @@ class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterD
     func sendNotification(for event: NotificationEvent, currentPhaseDurationSeconds: Int, nextPhaseDurationMinutes: Int) {
         Task {
             do {
-                // 检查权限状态
-                let settings = await UNUserNotificationCenter.current().notificationSettings()
-                guard settings.authorizationStatus == .authorized else {
+                // 检查 / 按需请求权限
+                guard await ensureAuthorization() else {
                     logger.warning("通知权限未获得，无法发送通知")
                     return
                 }
