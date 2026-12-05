@@ -340,6 +340,13 @@ class TimerModel: NSObject, ObservableObject {
     }
 
     func appBecameActive() async {
+        // 计时仍在运行、但后台会话已被系统结束（到达时长上限 / 出错）：在 app 回到前台时补开一个。
+        // 只在用户抬腕回到 app 时补开，不在会话代理回调里自动重启（避免循环）。
+        if timerRunning && !sessionManager.hasActiveSession {
+            logger.info("计时运行中但无后台会话，重新申请")
+            await sessionManager.startExtendedSession()
+        }
+
         // 应用变为活跃状态时的处理
         // 注意：不在这里启动会话，因为：
         // 1. 如果计时器运行，startTimer() 已经启动了会话

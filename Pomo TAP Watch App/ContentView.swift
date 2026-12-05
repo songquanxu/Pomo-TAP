@@ -178,9 +178,9 @@ struct ContentView: View {
 
     private func topDateView() -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(dateString().prefix(5)) // 只显示月日，如 "12/25"
+            Text(Date.now, format: .dateTime.month(.defaultDigits).day()) // 本地化短日期，如 "12/25"
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
-            Text(weekdayString().prefix(3)) // 只显示周几的缩写，如 "周一"
+            Text(Date.now, format: .dateTime.weekday(.abbreviated)) // 本地化星期缩写，如 "周一"
                 .font(.system(size: 12, weight: .regular, design: .rounded))
                 .foregroundStyle(.secondary)
         }
@@ -336,28 +336,10 @@ struct ContentView: View {
         }
     }
 
-    private func dateString() -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMMd", options: 0, locale: Locale.current)
-        return formatter.string(from: Date())
-    }
-
-    private func weekdayString() -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE"
-        formatter.locale = Locale.current
-        return formatter.string(from: Date())
-    }
-
+    /// mm:ss（分钟不封顶，心流可显示 75:00）。不再每秒新建 DateComponentsFormatter。
     private func timeString(time: Int) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.minute, .second]
-        formatter.unitsStyle = .positional
-        formatter.zeroFormattingBehavior = .pad
-
-        // 所有状态下都显示完整格式 "mm:ss"
-        // AOD 模式下的亮度降低通过 Ring opacity 和 privacySensitive() 实现
-        return formatter.string(from: TimeInterval(time)) ?? ""
+        let clamped = max(time, 0)
+        return String(format: "%02d:%02d", clamped / 60, clamped % 60)
     }
 
     // AOD 模式专用时间格式

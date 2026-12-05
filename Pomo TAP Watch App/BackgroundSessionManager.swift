@@ -17,6 +17,11 @@ class BackgroundSessionManager: NSObject, ObservableObject, WKExtendedRuntimeSes
         sessionState == .none && !isStarting && extendedSession == nil
     }
 
+    /// 当前是否持有（启动中或运行中的）后台会话
+    var hasActiveSession: Bool {
+        extendedSession != nil || isStarting
+    }
+
     // MARK: - Private Properties
     private let logger = Logger(subsystem: "com.songquan.pomoTAP", category: "BackgroundSessionManager")
     private var extendedSession: WKExtendedRuntimeSession?
@@ -57,7 +62,6 @@ class BackgroundSessionManager: NSObject, ObservableObject, WKExtendedRuntimeSes
         case starting
         case running
         case stopping
-        case invalid
 
         var description: String {
             switch self {
@@ -65,7 +69,6 @@ class BackgroundSessionManager: NSObject, ObservableObject, WKExtendedRuntimeSes
             case .starting: return "启动中"
             case .running: return "运行中"
             case .stopping: return "停止"
-            case .invalid: return "无效"
             }
         }
     }
@@ -308,7 +311,9 @@ class BackgroundSessionManager: NSObject, ObservableObject, WKExtendedRuntimeSes
                 self.sessionRetainCount = 0
             }
 
-            self.sessionState = .invalid
+            // 会话对象已被系统回收：必须回到 .none，否则 canStartNewSession 永远为 false，
+            // 之后整个 app 生命周期都无法再启动后台会话（历史 bug：首次过期后再也拿不到后台运行时间）
+            self.sessionState = .none
             self.extendedSession = nil
             self.sessionStartTime = nil
 
