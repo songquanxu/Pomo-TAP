@@ -423,19 +423,21 @@ struct CornerComplicationView: View {
             progressLabel
                 .tint(entry.state.isRunning ? .orange : .white.opacity(0.4))
         }
+        // 缺少 containerBackground 时系统会渲染 “请采用容器背景” 的占位图（由 Xcode 预览发现）
+        .containerBackground(.clear, for: .widget)
         .widgetURL(URL(string: "pomoTAP://open")!)
     }
 
     @ViewBuilder
     private var progressLabel: some View {
         let state = entry.state
-        // 倒计时运行中：用系统日期驱动的进度条，让弧线随时间实时填充（0→1）
-        if let interval = state.liveCountdownInterval {
-            ProgressView(timerInterval: interval, countsDown: false) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
-            }
+        // 倒计时运行中：弧形标签显示系统自走的倒计时文字。
+        // 注：`ProgressView(timerInterval:)` 放在 widgetLabel 里时，Xcode 预览只渲染成一整条底色、看不出进度
+        // （同一 API 在圆形里正常），故角落改用 `Text(.timer)`，避免依赖时间线逐分钟刷新静态进度。
+        if state.displayMode == .countdown, state.isRunning, let endDate = state.phaseEndDate, endDate > entry.date {
+            Text(endDate, style: .timer)
+                .monospacedDigit()
+                .foregroundStyle(.orange)
         } else {
             ProgressView(value: state.progressValueForGauge, total: 1.0)
         }
@@ -666,6 +668,7 @@ private extension ComplicationEntry {
     PomoTAPComplication()
 } timeline: {
     ComplicationEntry.preview(running: true)
+    ComplicationEntry.preview(running: false)
 }
 #endif
 
